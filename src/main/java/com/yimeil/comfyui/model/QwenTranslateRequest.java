@@ -27,9 +27,9 @@ public class QwenTranslateRequest {
     private String targetLang = "en";
 
     /**
-     * Qwen API密钥（必需）
+     * Qwen API密钥（从配置文件读取）
      */
-    private String apiKey = "";
+    private String apiKey;
 
     /**
      * 上传方法（dashscope/oss）
