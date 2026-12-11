@@ -53,7 +53,7 @@ comfyui:
   # Qwen 配置
   qwen:
     # Qwen API密钥（必需）
-    api-key: 
+    api-key: sk-aaaa
 
 # 输出配置
 output:
