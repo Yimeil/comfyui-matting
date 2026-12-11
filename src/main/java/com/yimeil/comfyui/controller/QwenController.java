@@ -69,10 +69,6 @@ public class QwenController {
                 return ApiResponse.error("请上传图片文件或提供图片URL");
             }
 
-            if (request.getApiKey() == null || request.getApiKey().trim().isEmpty()) {
-                return ApiResponse.error("请提供Qwen API密钥");
-            }
-
             // 执行Qwen翻译
             MattingResult result = comfyUIService.runQwenTranslate(request);
 

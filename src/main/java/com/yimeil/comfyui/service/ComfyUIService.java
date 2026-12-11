@@ -112,7 +112,7 @@ public class ComfyUIService {
      */
     public JsonNode updateWorkflowParams(JsonNode workflow, String nodeId,
                                          String paramName, Object paramValue) {
-        log.debug("更新工作流参数: 节点{} -> {} = {}", nodeId, paramName, paramValue);
+        log.debug("更新工作流参数: 节点{} -> {}", nodeId, paramName);
 
         ObjectNode workflowObj = (ObjectNode) workflow;
         if (workflowObj.has(nodeId)) {
@@ -153,7 +153,6 @@ public class ComfyUIService {
 
             try (CloseableHttpResponse response = httpClient.execute(httpPost)) {
                 String responseBody = EntityUtils.toString(response.getEntity(), "UTF-8");
-                log.info("ComfyUI API 响应: {}", responseBody);
 
                 JsonNode jsonNode = objectMapper.readTree(responseBody);
 
@@ -181,13 +180,16 @@ public class ComfyUIService {
 
                     String fullError = String.format("ComfyUI 错误 [%s]: %s%s",
                             errorType, errorMessage, detailsBuilder.toString());
+                    String apiKey = config.getQwen().getApiKey();
+                    if (apiKey != null && !apiKey.isBlank()) {
+                        fullError = fullError.replace(apiKey, "[REDACTED]");
+                    }
                     log.error(fullError);
                     throw new IOException(fullError);
                 }
 
                 // 检查响应中是否包含 prompt_id
                 if (!jsonNode.has("prompt_id")) {
-                    log.error("API 响应中没有 prompt_id 字段，完整响应: {}", responseBody);
                     throw new IOException("API 响应格式错误: 缺少 prompt_id 字段");
                 }
 
@@ -224,7 +226,6 @@ public class ComfyUIService {
                     if (history.has(promptId)) {
                         log.info("工作流执行完成");
                         JsonNode promptData = history.get(promptId);
-                        log.info("完整的 Prompt 数据: {}", objectMapper.writeValueAsString(promptData));
 
                         // 检查是否有执行错误
                         if (promptData.has("status")) {
@@ -238,17 +239,7 @@ public class ComfyUIService {
                             }
                         }
 
-                        // 检查执行错误信息
-                        if (promptData.has("outputs") && promptData.get("outputs").isObject() &&
-                            promptData.get("outputs").size() == 0 && promptData.has("status")) {
-                            JsonNode status = promptData.get("status");
-                            if (status.has("messages")) {
-                                log.error("执行消息: {}", objectMapper.writeValueAsString(status.get("messages")));
-                            }
-                        }
-
                         JsonNode outputs = promptData.get("outputs");
-                        log.info("输出节点数据: {}", objectMapper.writeValueAsString(outputs));
                         return outputs;
                     }
                 }
@@ -976,6 +967,11 @@ public class ComfyUIService {
         long startTime = System.currentTimeMillis();
 
         try {
+            String apiKey = config.getQwen().getApiKey();
+            if (apiKey == null || apiKey.isBlank()) {
+                throw new IllegalStateException("Qwen 图像翻译需要设置环境变量 QWEN_API_KEY");
+            }
+
             // 1. 加载Qwen翻译工作流
             JsonNode workflow = loadWorkflowFromResource("qwen-img-translate-api.json");
 
@@ -1003,19 +999,9 @@ public class ComfyUIService {
                 workflow = updateWorkflowParams(workflow, "1", "target_lang", request.getTargetLang());
             }
 
-            // API Key 优先使用请求中的，如果没有则从配置文件读取
-            String apiKey = request.getApiKey();
-            if (apiKey == null || apiKey.isEmpty()) {
-                apiKey = config.getQwen().getApiKey();
-            }
-            if (apiKey != null && !apiKey.isEmpty()) {
-                workflow = updateWorkflowParams(workflow, "1", "api_key", apiKey);
-            } else {
-                throw new RuntimeException("Qwen API密钥未配置，请在 application.yml 中配置 comfyui.qwen.api-key");
-            }
+            workflow = updateWorkflowParams(workflow, "1", "api_key", apiKey);
 
             // 4. 执行工作流
-            log.debug("runQwenTranslate - 更新后的工作流: {}", objectMapper.writeValueAsString(workflow));
             String promptId = executeWorkflow(workflow);
             result.setPromptId(promptId);
 
